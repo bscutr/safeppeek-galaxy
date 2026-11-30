@@ -1,0 +1,2077 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SafePeek Galaxy · One UI 사진 격리 잠금 뷰어 프로토타입</title>
+  <style>
+    /* ==========================================================================
+       1. Galaxy One UI 디자인 토큰 및 시스템 테마(라이트/다크) 연동 변수
+       ========================================================================== */
+    :root {
+      --font-oneui: "SamsungOne", "One UI Sans", -apple-system, BlinkMacSystemFont, "Noto Sans KR", "Malgun Gothic", Roboto, sans-serif;
+      --gal-bg: #010101;
+      --gal-surface: #17171a;
+      --gal-surface-2: #242429;
+      --gal-surface-3: #2e2e35;
+      --gal-blue: #3e91ff;
+      --gal-blue-pressed: #2979e6;
+      --gal-green: #22c55e;
+      --gal-red: #ff4d4f;
+      --gal-amber: #facc15;
+      --gal-text: #f9fafb;
+      --gal-subtext: #9ca3af;
+      --gal-hairline: rgba(255, 255, 255, 0.12);
+      --gal-header-bg: rgba(12, 12, 15, 0.84);
+      --gal-toolbar-bg: rgba(20, 20, 24, 0.88);
+      --gal-pill-bg: rgba(255, 255, 255, 0.1);
+      --gal-pill-active: rgba(255, 255, 255, 0.2);
+      --gal-tile-bg: #18181c;
+      --gal-modal-bg: #19191d;
+      --viewer-bg: #050507;
+      --viewer-fg: #ffffff;
+      --viewer-pill-bg: rgba(24, 24, 28, 0.82);
+      --viewer-pill-border: rgba(255, 255, 255, 0.14);
+      --viewer-caption: rgba(255, 255, 255, 0.64);
+      --viewer-dot: rgba(255, 255, 255, 0.26);
+      --viewer-nav-bar: rgba(255, 255, 255, 0.85);
+      --viewer-lock-icon: #ffffff;
+    }
+
+    body.galaxy-light-mode {
+      --gal-bg: #fcfcfd;
+      --gal-surface: #f2f4f7;
+      --gal-surface-2: #e5e8ee;
+      --gal-surface-3: #d8dde6;
+      --gal-blue: #1d70eb;
+      --gal-blue-pressed: #1458c2;
+      --gal-green: #16a34a;
+      --gal-red: #e11d48;
+      --gal-amber: #d97706;
+      --gal-text: #111827;
+      --gal-subtext: #525866;
+      --gal-hairline: rgba(17, 24, 39, 0.12);
+      --gal-header-bg: rgba(252, 252, 253, 0.88);
+      --gal-toolbar-bg: rgba(247, 248, 250, 0.92);
+      --gal-pill-bg: rgba(17, 24, 39, 0.07);
+      --gal-pill-active: rgba(17, 24, 39, 0.15);
+      --gal-tile-bg: #e9ecf1;
+      --gal-modal-bg: #ffffff;
+      --viewer-bg: #f3f5f8;
+      --viewer-fg: #111827;
+      --viewer-pill-bg: rgba(255, 255, 255, 0.88);
+      --viewer-pill-border: rgba(17, 24, 39, 0.14);
+      --viewer-caption: rgba(17, 24, 39, 0.68);
+      --viewer-dot: rgba(17, 24, 39, 0.22);
+      --viewer-nav-bar: rgba(17, 24, 39, 0.82);
+      --viewer-lock-icon: #000000;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 15% 18%, rgba(62, 145, 255, 0.15), transparent 45%),
+        radial-gradient(circle at 85% 82%, rgba(34, 197, 94, 0.11), transparent 45%),
+        linear-gradient(180deg, #060912 0%, #0b1120 100%);
+      color: #f8fafc;
+      font-family: var(--font-oneui);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      overflow-x: hidden;
+    }
+
+    /* ==========================================================================
+       2. 워크스페이스 레이아웃 (좌측 Galaxy 시뮬레이터 + 우측 설명/테스트 패널)
+       ========================================================================== */
+    .workspace {
+      width: 100%;
+      max-width: 1040px;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 24px;
+      align-items: center;
+    }
+
+    @media (max-width: 860px) {
+      .workspace {
+        grid-template-columns: 1fr;
+        justify-items: center;
+      }
+    }
+
+    /* ==========================================================================
+       3. Galaxy 하드웨어 프레임, 펀치홀 카메라 및 One UI 상태바
+       ========================================================================== */
+    .galaxy-bezel {
+      position: relative;
+      width: 376px;
+      max-width: 100%;
+      height: 784px;
+      max-height: 90vh;
+      background: #121316;
+      border-radius: 42px;
+      padding: 11px;
+      box-shadow:
+        0 0 0 2px #363940,
+        0 0 0 5px #141518,
+        0 28px 72px -12px rgba(0, 0, 0, 0.85);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .gal-hw-vol-up, .gal-hw-vol-down, .gal-hw-power {
+      position: absolute;
+      right: -4px;
+      width: 3px;
+      background: #2e3138;
+      border-radius: 3px;
+    }
+    .gal-hw-vol-up { top: 132px; height: 42px; }
+    .gal-hw-vol-down { top: 184px; height: 42px; }
+    .gal-hw-power { top: 252px; height: 66px; }
+
+    .galaxy-screen {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: var(--gal-bg);
+      border-radius: 32px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: background-color 0.22s ease;
+    }
+
+    .galaxy-screen.viewer-active {
+      background: var(--viewer-bg);
+    }
+
+    /* 상단 One UI 상태바 + 중앙 펀치홀 카메라 */
+    .oneui-statusbar {
+      position: relative;
+      height: 40px;
+      padding: 8px 18px 0;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--gal-text);
+      z-index: 40;
+      flex-shrink: 0;
+      transition: color 0.2s ease;
+    }
+
+    .oneui-clock-cell {
+      justify-self: start;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .galaxy-screen.viewer-active .oneui-statusbar {
+      color: var(--viewer-fg);
+    }
+
+    .punch-hole-wrap {
+      grid-column: 2;
+      justify-self: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 45;
+      pointer-events: none;
+    }
+
+    .punch-hole-cam {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #233b64, #05070c 72%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.28);
+      flex-shrink: 0;
+    }
+
+    .oneui-lock-chip {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--viewer-pill-bg);
+      border: 1px solid var(--viewer-pill-border);
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--gal-amber);
+      white-space: nowrap;
+    }
+
+    .galaxy-screen.viewer-active .oneui-lock-chip {
+      display: inline-flex;
+    }
+
+    .gal-status-icons {
+      grid-column: 3;
+      justify-self: end;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* 상단 퀵 패널 드래그 차단 존 */
+    .top-swipe-guard {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 40px;
+      z-index: 50;
+      display: none;
+      touch-action: none;
+    }
+
+    /* ==========================================================================
+       4. STEP 1: Galaxy 갤러리 그리드 (수정/추가/해제 버튼 없이 잠금 고정)
+       ========================================================================== */
+    .screen-view {
+      position: relative;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .gallery-header {
+      padding: 12px 18px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--gal-header-bg);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 0.5px solid var(--gal-hairline);
+      color: var(--gal-text);
+    }
+
+    .gallery-title-wrap {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .gallery-title-wrap h2 {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--gal-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .gallery-title-wrap p {
+      font-size: 11px;
+      color: var(--gal-subtext);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .gal-pill-btn {
+      appearance: none;
+      border: 1px solid var(--gal-hairline);
+      background: var(--gal-pill-bg);
+      color: var(--gal-blue);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.15s ease;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .gal-pill-btn:active {
+      background: var(--gal-pill-active);
+    }
+
+    .gallery-grid {
+      flex: 1;
+      overflow-y: auto;
+      padding: 4px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      align-content: start;
+    }
+
+    .photo-tile {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      overflow: hidden;
+      border-radius: 8px;
+      background: var(--gal-tile-bg);
+      cursor: pointer;
+    }
+
+    .photo-tile img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.18s ease, opacity 0.18s ease;
+    }
+
+    .photo-tile.selected img {
+      transform: scale(0.93);
+      opacity: 0.78;
+    }
+
+    .photo-label-tag {
+      position: absolute;
+      left: 6px;
+      bottom: 6px;
+      max-width: calc(100% - 36px);
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.64);
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .check-circle {
+      position: absolute;
+      right: 6px;
+      bottom: 6px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 1.8px solid rgba(255, 255, 255, 0.88);
+      background: rgba(0, 0, 0, 0.32);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      color: #ffffff;
+      transition: all 0.15s ease;
+    }
+
+    .photo-tile.selected .check-circle {
+      background: var(--gal-blue);
+      border-color: #ffffff;
+      box-shadow: 0 2px 8px rgba(62, 145, 255, 0.55);
+    }
+
+    /* 갤러리 하단 공유 바 */
+    .gallery-bottom-bar {
+      padding: 10px 18px 28px;
+      background: var(--gal-toolbar-bg);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-top: 0.5px solid var(--gal-hairline);
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 10px;
+      position: relative;
+      z-index: 35;
+    }
+
+    .gal-share-btn {
+      grid-column: 1;
+      justify-self: start;
+      appearance: none;
+      border: none;
+      background: var(--gal-blue);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 9px 16px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: opacity 0.15s ease, transform 0.15s ease, background 0.15s ease;
+    }
+
+    .gal-share-btn:hover:not(:disabled) {
+      background: var(--gal-blue-pressed);
+    }
+
+    .gal-share-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .gal-share-btn:not(:disabled):active {
+      transform: scale(0.96);
+    }
+
+    .selection-status-text {
+      grid-column: 2;
+      justify-self: center;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--gal-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .gallery-bottom-spacer {
+      grid-column: 3;
+      justify-self: end;
+      width: 66px;
+    }
+
+    /* ==========================================================================
+       5. STEP 2: Android 공유 시트 (공유 시트 내 커스텀 토글/타이머 없음)
+       ========================================================================== */
+    .sheet-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.52);
+      backdrop-filter: blur(4px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.24s ease;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+
+    .sheet-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .android-share-sheet {
+      background: var(--gal-modal-bg);
+      color: var(--gal-text);
+      border-top-left-radius: 26px;
+      border-top-right-radius: 26px;
+      padding: 10px 16px 30px;
+      transform: translateY(100%);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      border-top: 1px solid var(--gal-hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .sheet-backdrop.open .android-share-sheet {
+      transform: translateY(0);
+    }
+
+    .sheet-grabber {
+      width: 38px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--gal-subtext);
+      opacity: 0.45;
+      margin: 0 auto 2px;
+    }
+
+    .sheet-preview-card {
+      background: var(--gal-surface);
+      border: 1px solid var(--gal-hairline);
+      border-radius: 16px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .sheet-preview-meta {
+      min-width: 0;
+    }
+
+    .sheet-preview-title {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sheet-preview-sub {
+      font-size: 11px;
+      color: var(--gal-subtext);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sheet-thumbs {
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .sheet-thumb-item {
+      width: 38px;
+      height: 38px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 2px solid var(--gal-modal-bg);
+      margin-right: -10px;
+      background: var(--gal-surface-2);
+    }
+
+    .sheet-thumb-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .sheet-section-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--gal-subtext);
+      margin-bottom: 8px;
+      padding-left: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sheet-app-row {
+      display: flex;
+      gap: 14px;
+      overflow-x: auto;
+      padding: 4px 2px;
+    }
+
+    .app-icon-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      width: 72px;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .app-icon-box {
+      width: 54px;
+      height: 54px;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .app-icon-safepeek {
+      background: linear-gradient(145deg, #3e91ff 0%, #1652c2 100%);
+      box-shadow: 0 6px 18px rgba(62, 145, 255, 0.38);
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+    }
+
+    .app-icon-label {
+      font-size: 10.5px;
+      text-align: center;
+      color: var(--gal-text);
+      line-height: 1.25;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    /* ==========================================================================
+       6. STEP 3: SafePeek 격리 잠금 뷰어 (단일행 라벨, 스와이프/줌, 1.5초 꾹 누르기)
+       ========================================================================== */
+    .lock-viewer {
+      position: absolute;
+      inset: 0;
+      background: var(--viewer-bg);
+      color: var(--viewer-fg);
+      display: none;
+      flex-direction: column;
+      z-index: 30;
+      transition: background-color 0.22s ease, color 0.22s ease;
+    }
+
+    .lock-viewer.active {
+      display: flex;
+    }
+
+    /* 좌측 상단 숨김 잠금 해제 트리거 (1.5초 길게 누르기) */
+    .hidden-unlock-hotspot {
+      position: absolute;
+      top: 42px;
+      left: 8px;
+      width: 72px;
+      height: 72px;
+      z-index: 55;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: none;
+    }
+
+    .unlock-ring-svg {
+      width: 46px;
+      height: 46px;
+      transform: rotate(-90deg);
+      opacity: 0.32;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .hidden-unlock-hotspot.pressing .unlock-ring-svg {
+      opacity: 1;
+      transform: rotate(-90deg) scale(1.1);
+    }
+
+    .unlock-center-icon {
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      color: var(--viewer-lock-icon);
+      opacity: 0.88;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease, color 0.2s ease;
+    }
+
+    .hidden-unlock-hotspot.pressing .unlock-center-icon {
+      opacity: 1;
+      transform: scale(1.08);
+    }
+
+    .unlock-ring-progress {
+      stroke-dasharray: 113.1;
+      stroke-dashoffset: 113.1;
+      transition: stroke-dashoffset 0.05s linear;
+    }
+
+    .viewer-top-bar {
+      padding: 48px 14px 8px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 8px;
+      z-index: 35;
+      pointer-events: none;
+    }
+
+    .viewer-top-left-slot {
+      grid-column: 1;
+      justify-self: start;
+      width: 72px;
+    }
+
+    .viewer-counter-pill {
+      grid-column: 2;
+      justify-self: center;
+      background: var(--viewer-pill-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--viewer-pill-border);
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--viewer-fg);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .pin-guide-btn {
+      grid-column: 3;
+      justify-self: end;
+      pointer-events: auto;
+      appearance: none;
+      border: 1px solid var(--viewer-pill-border);
+      background: var(--viewer-pill-bg);
+      color: var(--viewer-fg);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .photo-stage {
+      position: relative;
+      flex: 1;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+
+    .photo-slide-wrapper {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .photo-slide-wrapper img {
+      max-width: 100%;
+      max-height: 100%;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+    }
+
+    .nav-arrow-btn {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--viewer-pill-bg);
+      border: 1px solid var(--viewer-pill-border);
+      color: var(--viewer-fg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 36;
+      font-size: 18px;
+    }
+
+    .nav-arrow-btn.prev { left: 10px; }
+    .nav-arrow-btn.next { right: 10px; }
+    .nav-arrow-btn:disabled { opacity: 0.2; cursor: default; }
+
+    .viewer-bottom-bar {
+      padding: 8px 16px 26px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      z-index: 35;
+    }
+
+    .dots-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .page-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--viewer-dot);
+      transition: all 0.2s ease;
+    }
+
+    .page-dot.active {
+      width: 16px;
+      border-radius: 999px;
+      background: var(--viewer-fg);
+    }
+
+    .viewer-hint-caption {
+      font-size: 11px;
+      color: var(--viewer-caption);
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+    }
+
+    /* 하단 Android 제스처/내비게이션 바 */
+    .galaxy-nav-guard {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 22px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 7px;
+      z-index: 50;
+      pointer-events: none;
+    }
+
+    .galaxy-nav-guard.locked {
+      pointer-events: auto;
+      height: 30px;
+      touch-action: none;
+    }
+
+    .gal-nav-bar {
+      width: 112px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--viewer-nav-bar);
+      transition: background 0.2s ease;
+    }
+
+    .galaxy-nav-guard.locked .gal-nav-bar {
+      background: var(--gal-amber);
+    }
+
+    /* 이탈 차단 토스트 */
+    .intrusion-toast {
+      position: absolute;
+      top: 48px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-14px);
+      background: rgba(225, 29, 72, 0.95);
+      color: #ffffff;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: calc(100% - 24px);
+      box-shadow: 0 8px 24px rgba(225, 29, 72, 0.42);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s ease;
+      z-index: 70;
+    }
+
+    .intrusion-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ==========================================================================
+       7. 모달 오버레이 (지문 인증 우선 + PIN 폴백 / 앱 고정 안내 / 완료 리포트 / PIN 설정)
+       ========================================================================== */
+    .gal-modal-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.76);
+      backdrop-filter: blur(12px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 80;
+    }
+
+    .gal-modal-overlay.open {
+      display: flex;
+    }
+
+    .gal-dialog-card {
+      width: 100%;
+      background: var(--gal-modal-bg);
+      color: var(--gal-text);
+      border: 1px solid var(--gal-hairline);
+      border-radius: 24px;
+      padding: 20px 18px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    .biometric-box {
+      width: 62px;
+      height: 62px;
+      margin: 0 auto;
+      border-radius: 18px;
+      background: rgba(62, 145, 255, 0.16);
+      border: 1.5px solid rgba(62, 145, 255, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--gal-blue);
+    }
+
+    .modal-title-single {
+      font-size: 16px;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .modal-sub-single {
+      font-size: 12px;
+      color: var(--gal-subtext);
+      margin-top: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pin-dots {
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      margin: 4px 0;
+    }
+
+    .pin-dot {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      border: 1.5px solid var(--gal-subtext);
+      background: transparent;
+      transition: all 0.15s ease;
+    }
+
+    .pin-dot.filled {
+      background: var(--gal-text);
+      border-color: var(--gal-text);
+    }
+
+    .pin-keypad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      max-width: 228px;
+      margin: 0 auto;
+    }
+
+    .key-btn {
+      appearance: none;
+      border: 1px solid var(--gal-hairline);
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: var(--gal-surface);
+      color: var(--gal-text);
+      font-size: 19px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.12s ease;
+      white-space: nowrap;
+    }
+
+    .key-btn:active {
+      background: var(--gal-surface-3);
+    }
+
+    .key-btn.ghost {
+      background: transparent;
+      border-color: transparent;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--gal-subtext);
+    }
+
+    .info-step-list {
+      background: var(--gal-surface);
+      border: 1px solid var(--gal-hairline);
+      border-radius: 14px;
+      padding: 12px;
+      font-size: 12px;
+      color: var(--gal-text);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      text-align: left;
+    }
+
+    .info-step-item {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* ==========================================================================
+       8. 우측 설명 & 시뮬레이터 제어 패널
+       ========================================================================== */
+    .guide-panel {
+      background: rgba(15, 23, 42, 0.84);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 24px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    .guide-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #60a5fa;
+      background: rgba(96, 165, 250, 0.14);
+      border: 1px solid rgba(96, 165, 250, 0.3);
+      padding: 4px 10px;
+      border-radius: 999px;
+      width: fit-content;
+      white-space: nowrap;
+    }
+
+    .guide-panel h1 {
+      font-size: 1.32rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.32;
+    }
+
+    .guide-desc {
+      font-size: 0.85rem;
+      color: #94a3b8;
+      line-height: 1.55;
+    }
+
+    .step-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .step-card {
+      background: rgba(30, 41, 59, 0.56);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 14px;
+      padding: 11px 13px;
+      display: flex;
+      gap: 11px;
+      align-items: flex-start;
+    }
+
+    .step-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      background: rgba(62, 145, 255, 0.22);
+      color: #60a5fa;
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .step-card strong {
+      display: block;
+      font-size: 0.84rem;
+      color: #f8fafc;
+      margin-bottom: 2px;
+    }
+
+    .step-card p {
+      font-size: 0.77rem;
+      color: #94a3b8;
+      line-height: 1.45;
+    }
+
+    .test-actions-box {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(250, 204, 21, 0.26);
+      border-radius: 16px;
+      padding: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .test-btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .ext-btn {
+      appearance: none;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(30, 41, 59, 0.9);
+      color: #f8fafc;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 8px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .ext-btn:hover {
+      background: rgba(51, 65, 85, 0.95);
+    }
+
+    .ext-btn.warn {
+      border-color: rgba(255, 77, 79, 0.42);
+      color: #fda4af;
+    }
+  </style>
+</head>
+<body>
+  <main class="workspace">
+    <!-- ======================================================================
+         좌측: Galaxy One UI 하드웨어 시뮬레이터
+         ====================================================================== -->
+    <section class="galaxy-bezel" aria-label="Galaxy SafePeek One UI 시뮬레이터">
+      <div class="gal-hw-vol-up"></div>
+      <div class="gal-hw-vol-down"></div>
+      <div class="gal-hw-power"></div>
+
+      <div class="galaxy-screen" id="galaxyScreen">
+        <!-- 상단 퀵 패널/알림창 스와이프 차단 존 -->
+        <div class="top-swipe-guard" id="topSwipeGuard"></div>
+
+        <!-- One UI 상태바 + 중앙 펀치홀 카메라 -->
+        <header class="oneui-statusbar">
+          <div class="oneui-clock-cell">
+            <span id="oneUiClock">21:31</span>
+            <div class="oneui-lock-chip" id="oneUiLockChip">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 5a3 3 0 0 1 6 0v3H9V7z"/>
+              </svg>
+              <span>격리 잠금</span>
+            </div>
+          </div>
+
+          <div class="punch-hole-wrap">
+            <div class="punch-hole-cam"></div>
+          </div>
+
+          <div class="gal-status-icons" aria-hidden="true">
+            <svg width="14" height="11" viewBox="0 0 16 12" fill="currentColor">
+              <rect x="0" y="7" width="3" height="5" rx="1"/>
+              <rect x="4.3" y="5" width="3" height="7" rx="1"/>
+              <rect x="8.6" y="2.5" width="3" height="9.5" rx="1"/>
+              <rect x="13" y="0" width="3" height="12" rx="1"/>
+            </svg>
+            <svg width="19" height="11" viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.6">
+              <rect x="1" y="1.5" width="18" height="9" rx="2.5"/>
+              <rect x="3" y="3.5" width="14" height="5" rx="1" fill="currentColor" stroke="none"/>
+              <path d="M21 4.5v3" stroke-linecap="round"/>
+            </svg>
+          </div>
+        </header>
+
+        <!-- 이탈 시도 경고 토스트 -->
+        <div class="intrusion-toast" id="intrusionToast">잠금됨 · 퀵 패널 및 앱 전환 차단</div>
+
+        <!-- ====================================================================
+             STEP 1: Galaxy 갤러리 그리드 (수정/추가/해제 버튼 없이 고정)
+             ==================================================================== -->
+        <div class="screen-view" id="galleryView">
+          <div class="gallery-header">
+            <div class="gallery-title-wrap">
+              <h2>갤러리</h2>
+              <p>공유할 사진 선택 후 공유 탭</p>
+            </div>
+            <button type="button" class="gal-pill-btn" id="openPinSettingsBtn" title="비밀번호 설정">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"/>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+              </svg>
+              설정
+            </button>
+          </div>
+
+          <div class="gallery-grid" id="galleryGrid"></div>
+
+          <div class="gallery-bottom-bar">
+            <button type="button" class="gal-share-btn" id="openShareSheetBtn" disabled>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="18" cy="5" r="3"/>
+                <circle cx="6" cy="12" r="3"/>
+                <circle cx="18" cy="19" r="3"/>
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
+                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+              </svg>
+              공유
+            </button>
+            <span class="selection-status-text" id="selectionCountText">사진을 선택하세요</span>
+            <span class="gallery-bottom-spacer" aria-hidden="true"></span>
+          </div>
+        </div>
+
+        <!-- ====================================================================
+             STEP 2: Android 공유 시트 (Share Sheet)
+             ==================================================================== -->
+        <div class="sheet-backdrop" id="shareSheetBackdrop">
+          <div class="android-share-sheet" id="androidShareSheet">
+            <div class="sheet-grabber"></div>
+
+            <div class="sheet-preview-card">
+              <div style="display:flex; align-items:center; gap:14px; min-width:0;">
+                <div class="sheet-thumbs" id="sheetThumbs"></div>
+                <div class="sheet-preview-meta">
+                  <div class="sheet-preview-title" id="sheetSummaryTitle">사진 1장 선택됨</div>
+                  <div class="sheet-preview-sub">SafePeek 격리 뷰어로 전달</div>
+                </div>
+              </div>
+              <button type="button" class="gal-pill-btn" id="closeShareSheetBtn">취소</button>
+            </div>
+
+            <div>
+              <div class="sheet-section-label">공유 대상 앱 선택</div>
+              <div class="sheet-app-row">
+                <div class="app-icon-item" id="launchSafePeekBtn" role="button" tabindex="0">
+                  <div class="app-icon-box app-icon-safepeek">
+                    <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                      <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                    </svg>
+                  </div>
+                  <span class="app-icon-label">SafePeek</span>
+                </div>
+
+                <div class="app-icon-item" style="opacity:0.45; cursor:default;">
+                  <div class="app-icon-box" style="background:#25d366;">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="#ffffff">
+                      <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/>
+                    </svg>
+                  </div>
+                  <span class="app-icon-label">메시지</span>
+                </div>
+
+                <div class="app-icon-item" style="opacity:0.45; cursor:default;">
+                  <div class="app-icon-box" style="background:#0ea5e9;">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2">
+                      <path d="M12 3v12m0 0l-4-4m4 4l4-4"/>
+                      <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+                    </svg>
+                  </div>
+                  <span class="app-icon-label">빠른 공유</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ====================================================================
+             STEP 3: SafePeek 격리 잠금 뷰어 화면
+             ==================================================================== -->
+        <div class="lock-viewer" id="lockViewer">
+          <!-- 좌측 상단 숨김 잠금 해제 핫스팟 (1.5초 길게 누르기) -->
+          <div class="hidden-unlock-hotspot" id="unlockHotspot" title="1.5초간 길게 눌러 잠금 해제">
+            <svg class="unlock-ring-svg" viewBox="0 0 44 44">
+              <circle cx="22" cy="22" r="18" fill="rgba(128,128,128,0.16)" stroke="rgba(148,163,184,0.35)" stroke-width="3"/>
+              <circle id="unlockProgressCircle" class="unlock-ring-progress" cx="22" cy="22" r="18" fill="none" stroke="#3e91ff" stroke-width="3.2" stroke-linecap="round"/>
+            </svg>
+            <svg class="unlock-center-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+              <path d="M7 11V7a5 5 0 0 1 9.9-1"/>
+            </svg>
+          </div>
+
+          <div class="viewer-top-bar">
+            <span class="viewer-top-left-slot" aria-hidden="true"></span>
+            <div class="viewer-counter-pill">
+              <span id="viewerIndexText">1 / 1</span>
+            </div>
+            <button type="button" class="pin-guide-btn" id="openPinGuideBtn">앱 고정 안내</button>
+          </div>
+
+          <div class="photo-stage" id="photoStage">
+            <div class="photo-slide-wrapper" id="photoSlideWrapper"></div>
+            <button type="button" class="nav-arrow-btn prev" id="prevPhotoBtn" aria-label="이전 사진">‹</button>
+            <button type="button" class="nav-arrow-btn next" id="nextPhotoBtn" aria-label="다음 사진">›</button>
+          </div>
+
+          <div class="viewer-bottom-bar">
+            <div class="dots-row" id="viewerDotsRow"></div>
+            <div class="viewer-hint-caption">스와이프 · 더블탭 확대 · 좌상단 1.5초 꾹 눌러 해제</div>
+          </div>
+        </div>
+
+        <!-- ====================================================================
+             STEP 4-A: 지문 인증 우선 + PIN 폴백 인증 모달
+             ==================================================================== -->
+        <div class="gal-modal-overlay" id="authModal">
+          <div class="gal-dialog-card">
+            <div class="biometric-box" id="biometricIconBox">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 0 1 8 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0 0 15.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 0 0 8 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"/>
+              </svg>
+            </div>
+            <div style="min-width:0;">
+              <h3 class="modal-title-single" id="authModalTitle">잠금 뷰어 해제 인증</h3>
+              <p class="modal-sub-single" id="authModalSub">지문 인식 우선 · 미인식 시 PIN 4자리 입력</p>
+            </div>
+
+            <div class="pin-dots" id="pinDots">
+              <span class="pin-dot"></span>
+              <span class="pin-dot"></span>
+              <span class="pin-dot"></span>
+              <span class="pin-dot"></span>
+            </div>
+
+            <div class="pin-keypad" id="pinKeypad">
+              <button type="button" class="key-btn" data-key="1">1</button>
+              <button type="button" class="key-btn" data-key="2">2</button>
+              <button type="button" class="key-btn" data-key="3">3</button>
+              <button type="button" class="key-btn" data-key="4">4</button>
+              <button type="button" class="key-btn" data-key="5">5</button>
+              <button type="button" class="key-btn" data-key="6">6</button>
+              <button type="button" class="key-btn" data-key="7">7</button>
+              <button type="button" class="key-btn" data-key="8">8</button>
+              <button type="button" class="key-btn" data-key="9">9</button>
+              <button type="button" class="key-btn ghost" id="fingerprintRetryBtn">지문 재시도</button>
+              <button type="button" class="key-btn" data-key="0">0</button>
+              <button type="button" class="key-btn ghost" id="cancelAuthBtn">취소</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ====================================================================
+             STEP 4-B: Android '앱 고정(Pin app)' 안내 모달
+             ==================================================================== -->
+        <div class="gal-modal-overlay" id="pinGuideModal">
+          <div class="gal-dialog-card">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <h3 class="modal-title-single" style="color:var(--gal-amber);">Android 앱 고정 활용</h3>
+              <button type="button" class="gal-pill-btn" id="closePinGuideBtn">닫기</button>
+            </div>
+            <div class="info-step-list">
+              <div class="info-step-item">1. 설정 &gt; 보안 및 개인정보 보호 &gt; 기타 보안 설정 &gt; 앱 고정</div>
+              <div class="info-step-item">2. 최근 앱 화면에서 SafePeek 아이콘 탭 &gt; 이 앱 고정 선택</div>
+              <div class="info-step-item">3. 격리 화면 이탈 방지와 함께 물리 이탈까지 강화</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ====================================================================
+             STEP 4-C: 잠금 해제 완료 및 격리 캐시 파기 리포트 모달
+             ==================================================================== -->
+        <div class="gal-modal-overlay" id="summaryModal">
+          <div class="gal-dialog-card">
+            <div class="biometric-box" style="background:rgba(34,197,94,0.16); border-color:rgba(34,197,94,0.45); color:var(--gal-green);">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
+            </div>
+            <div style="min-width:0;">
+              <h3 class="modal-title-single">잠금 해제 및 격리 캐시 파기</h3>
+              <p class="modal-sub-single">임시 공유 사진 컨테이너가 안전하게 삭제됨</p>
+            </div>
+            <div style="background:var(--gal-surface); border:1px solid var(--gal-hairline); border-radius:14px; padding:12px; display:grid; grid-template-columns:1fr 1fr; gap:8px; text-align:center;">
+              <div>
+                <div style="font-size:11px; color:var(--gal-subtext); white-space:nowrap;">차단된 이탈 시도</div>
+                <div style="font-size:18px; font-weight:800; color:var(--gal-amber); margin-top:2px;" id="summaryBlockedCount">0회</div>
+              </div>
+              <div>
+                <div style="font-size:11px; color:var(--gal-subtext); white-space:nowrap;">임시 공유 캐시</div>
+                <div style="font-size:18px; font-weight:800; color:var(--gal-green); margin-top:2px; white-space:nowrap;">삭제 완료</div>
+              </div>
+            </div>
+            <button type="button" class="gal-share-btn" id="closeSummaryBtn" style="width:100%; justify-content:center; padding:11px;">
+              갤러리로 돌아가기
+            </button>
+          </div>
+        </div>
+
+        <!-- ====================================================================
+             STEP 4-D: PIN 설정/변경 모달 (본인 인증 통과 후 접근)
+             ==================================================================== -->
+        <div class="gal-modal-overlay" id="pinSettingsModal">
+          <div class="gal-dialog-card">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <h3 class="modal-title-single">SafePeek PIN 설정</h3>
+              <button type="button" class="gal-pill-btn" id="closePinSettingsBtn">닫기</button>
+            </div>
+            <p class="modal-sub-single">본인 인증 완료 · 백업용 4자리 PIN 설정</p>
+            <div style="background:var(--gal-surface); border:1px solid var(--gal-hairline); border-radius:14px; padding:12px; display:flex; flex-direction:column; gap:8px;">
+              <label for="newPinInput" style="font-size:12px; font-weight:700; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                새 PIN 4자리 입력
+              </label>
+              <input
+                type="text"
+                id="newPinInput"
+                inputmode="numeric"
+                maxlength="4"
+                value=""
+                placeholder="0000"
+                style="width:100%; background:var(--gal-modal-bg); border:1px solid var(--gal-hairline); color:var(--gal-text); border-radius:10px; padding:10px 12px; font-size:18px; font-weight:800; letter-spacing:0.35em; text-align:center; outline:none;"
+              />
+              <span id="pinSettingStatus" style="font-size:11px; color:var(--gal-subtext); text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                현재 PIN: 0000
+              </span>
+            </div>
+            <button type="button" class="gal-share-btn" id="saveNewPinBtn" style="width:100%; justify-content:center; padding:11px;">
+              PIN 저장
+            </button>
+          </div>
+        </div>
+
+        <!-- 하단 Android 제스처 바 -->
+        <div class="galaxy-nav-guard" id="galaxyNavGuard">
+          <div class="gal-nav-bar"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         우측: Galaxy 버전 플로우 설명 및 테스트 시뮬레이션
+         ====================================================================== -->
+    <aside class="guide-panel">
+      <div class="guide-badge">Galaxy One UI · 격리 뷰어 프로토타입</div>
+      <h1>SafePeek Galaxy · 선택한 사진만<br/>안전하게 보여주는 격리 뷰어</h1>
+      <p class="guide-desc">
+        갤러리에서 공유할 사진만 선택한 뒤 공유 시트를 통해 <strong>SafePeek</strong> 격리 뷰어로 진입하면, 선택된 사진 묶음만 탐색하고 지문 인식(우선) 및 PIN 인증을 거쳐야 잠금이 해제됩니다.
+      </p>
+
+      <div class="step-list">
+        <div class="step-card">
+          <div class="step-num">1</div>
+          <div>
+            <strong>One UI 갤러리에서 공유할 사진 선택</strong>
+            <p>갤러리 레이아웃과 선택 상태는 고정되며, 상단 <strong>설정</strong>에서는 인증 후 백업 PIN을 변경할 수 있습니다.</p>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">2</div>
+          <div>
+            <strong>공유 시트 → SafePeek 격리 뷰어 실행</strong>
+            <p>공유 시트에서 SafePeek을 선택하면 즉시 격리 잠금 뷰어로 전환됩니다.</p>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num">3</div>
+          <div>
+            <strong>좌상단 1.5초 꾹 누르기 → 지문(우선) / PIN 인증</strong>
+            <p>좌측 상단 링 아이콘을 1.5초간 길게 누르면 지문 인증을 먼저 시도하고, 필요 시 PIN 4자리로 해제하며 임시 캐시를 파기합니다.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="test-actions-box">
+        <div style="font-size:0.78rem; font-weight:700; color:#fde047;">빠른 시뮬레이션 테스트</div>
+        <div class="test-btn-row">
+          <button type="button" class="ext-btn warn" id="simIntrusionBtn">상단/하단 이탈 시도 테스트</button>
+          <button type="button" class="ext-btn" id="simOpenAuthBtn">인증 모달 바로 열기</button>
+          <button type="button" class="ext-btn" id="toggleThemePreviewBtn">라이트/다크 미리보기 전환</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ======================================================================
+         1. 오프라인 내장 샘플 사진 생성 (SVG Data URI)
+         ====================================================================== */
+      function createSampleSvgDataUri(title, subtitle, bg1, bg2, badgeText) {
+        const svg =
+          '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">' +
+          '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+          '<stop offset="0%" stop-color="' + bg1 + '"/><stop offset="100%" stop-color="' + bg2 + '"/>' +
+          '</linearGradient></defs>' +
+          '<rect width="600" height="600" fill="url(#g)"/>' +
+          '<circle cx="460" cy="140" r="110" fill="rgba(255,255,255,0.12)"/>' +
+          '<circle cx="140" cy="480" r="150" fill="rgba(0,0,0,0.18)"/>' +
+          '<rect x="44" y="44" width="144" height="36" rx="18" fill="rgba(0,0,0,0.45)"/>' +
+          '<text x="116" y="67" fill="#ffffff" font-family="sans-serif" font-size="15.5" font-weight="700" text-anchor="middle">' + badgeText + '</text>' +
+          '<text x="300" y="305" fill="#ffffff" font-family="sans-serif" font-size="36" font-weight="800" text-anchor="middle">' + title + '</text>' +
+          '<text x="300" y="352" fill="rgba(255,255,255,0.84)" font-family="sans-serif" font-size="19.5" font-weight="500" text-anchor="middle">' + subtitle + '</text>' +
+          '</svg>';
+        return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+      }
+
+      const state = {
+        photos: [
+          { id: 'g1', label: '모바일 신분증', src: createSampleSvgDataUri('모바일 운전면허증', '홍길동 · 950101-1******', '#1d4ed8', '#0f172a', '신분 확인용') },
+          { id: 'g2', label: '공연 입장 QR', src: createSampleSvgDataUri('VIP 입장 QR 코드', 'R석 4열 11번 · 19:30', '#047857', '#064e3b', '입장 티켓') },
+          { id: 'g3', label: '해운대 야경', src: createSampleSvgDataUri('부산 해운대 야경', '2026.11.12 · 오후 9:15', '#d97706', '#7c2d12', '여행 사진') },
+          { id: 'g4', label: '주차 구역 메모', src: createSampleSvgDataUri('지하 2층 C-09 기둥', '스타필드 주차장', '#4338ca', '#1e1b4b', '주차 위치') },
+          { id: 'g5', label: '비공개 메모', src: createSampleSvgDataUri('개인 계좌·보안 메모', '타인 열람 금지 민감 사진', '#be123c', '#4c0519', '민감 정보') },
+          { id: 'g6', label: '반려견 산책', src: createSampleSvgDataUri('올림픽공원 산책', '시바견 콩이 🐾', '#0e7490', '#164e63', '일상 스냅') },
+          { id: 'g7', label: '결제 영수증', src: createSampleSvgDataUri('출장 경비 영수증', '금액: 34,000원 · 승인완료', '#334155', '#0f172a', '영수증') },
+          { id: 'g8', label: '비공개 앨범', src: createSampleSvgDataUri('비공개 개인 사진', '공유하지 않은 항목', '#7e22ce', '#3b0764', '비공개') },
+          { id: 'g9', label: 'KTX 승차권', src: createSampleSvgDataUri('서울 → 부산 승차권', 'KTX 103 · 7호차 12A', '#0369a1', '#0c4a6e', '승차권') }
+        ],
+        selectedIds: ['g1', 'g2'],
+        lockedBatch: [],
+        currentIndex: 0,
+        isLocked: false,
+        isZoomed: false,
+        intrusionCount: 0,
+        savedPin: '0000',
+        pinBuffer: '',
+        authPurpose: 'unlock',
+        manualThemeOverride: null
+      };
+
+      const el = {
+        galaxyScreen: document.getElementById('galaxyScreen'),
+        oneUiClock: document.getElementById('oneUiClock'),
+        galleryGrid: document.getElementById('galleryGrid'),
+        openShareSheetBtn: document.getElementById('openShareSheetBtn'),
+        selectionCountText: document.getElementById('selectionCountText'),
+        shareSheetBackdrop: document.getElementById('shareSheetBackdrop'),
+        closeShareSheetBtn: document.getElementById('closeShareSheetBtn'),
+        sheetThumbs: document.getElementById('sheetThumbs'),
+        sheetSummaryTitle: document.getElementById('sheetSummaryTitle'),
+        launchSafePeekBtn: document.getElementById('launchSafePeekBtn'),
+        lockViewer: document.getElementById('lockViewer'),
+        topSwipeGuard: document.getElementById('topSwipeGuard'),
+        galaxyNavGuard: document.getElementById('galaxyNavGuard'),
+        intrusionToast: document.getElementById('intrusionToast'),
+        unlockHotspot: document.getElementById('unlockHotspot'),
+        unlockProgressCircle: document.getElementById('unlockProgressCircle'),
+        viewerIndexText: document.getElementById('viewerIndexText'),
+        photoStage: document.getElementById('photoStage'),
+        photoSlideWrapper: document.getElementById('photoSlideWrapper'),
+        prevPhotoBtn: document.getElementById('prevPhotoBtn'),
+        nextPhotoBtn: document.getElementById('nextPhotoBtn'),
+        viewerDotsRow: document.getElementById('viewerDotsRow'),
+        authModal: document.getElementById('authModal'),
+        authModalTitle: document.getElementById('authModalTitle'),
+        authModalSub: document.getElementById('authModalSub'),
+        pinDots: document.getElementById('pinDots'),
+        pinKeypad: document.getElementById('pinKeypad'),
+        fingerprintRetryBtn: document.getElementById('fingerprintRetryBtn'),
+        cancelAuthBtn: document.getElementById('cancelAuthBtn'),
+        openPinGuideBtn: document.getElementById('openPinGuideBtn'),
+        pinGuideModal: document.getElementById('pinGuideModal'),
+        closePinGuideBtn: document.getElementById('closePinGuideBtn'),
+        summaryModal: document.getElementById('summaryModal'),
+        summaryBlockedCount: document.getElementById('summaryBlockedCount'),
+        closeSummaryBtn: document.getElementById('closeSummaryBtn'),
+        openPinSettingsBtn: document.getElementById('openPinSettingsBtn'),
+        pinSettingsModal: document.getElementById('pinSettingsModal'),
+        closePinSettingsBtn: document.getElementById('closePinSettingsBtn'),
+        newPinInput: document.getElementById('newPinInput'),
+        saveNewPinBtn: document.getElementById('saveNewPinBtn'),
+        pinSettingStatus: document.getElementById('pinSettingStatus'),
+        simIntrusionBtn: document.getElementById('simIntrusionBtn'),
+        simOpenAuthBtn: document.getElementById('simOpenAuthBtn'),
+        toggleThemePreviewBtn: document.getElementById('toggleThemePreviewBtn')
+      };
+
+      /* ======================================================================
+         2. STEP 1: Galaxy 갤러리 그리드 렌더링 및 선택 상태 관리
+         ====================================================================== */
+      function renderGalleryGrid() {
+        el.galleryGrid.innerHTML = '';
+        state.photos.forEach(function (photo) {
+          const selIndex = state.selectedIds.indexOf(photo.id);
+          const isSelected = selIndex !== -1;
+
+          const tile = document.createElement('div');
+          tile.className = 'photo-tile' + (isSelected ? ' selected' : '');
+          tile.setAttribute('data-id', photo.id);
+
+          const img = document.createElement('img');
+          img.src = photo.src;
+          img.alt = photo.label;
+
+          const tag = document.createElement('span');
+          tag.className = 'photo-label-tag';
+          tag.textContent = photo.label;
+
+          const circle = document.createElement('div');
+          circle.className = 'check-circle';
+          circle.textContent = isSelected ? String(selIndex + 1) : '';
+
+          tile.appendChild(img);
+          tile.appendChild(tag);
+          tile.appendChild(circle);
+          el.galleryGrid.appendChild(tile);
+        });
+
+        const count = state.selectedIds.length;
+        el.openShareSheetBtn.disabled = count === 0;
+        el.selectionCountText.textContent = count > 0 ? '사진 ' + count + '장 선택됨' : '사진을 선택하세요';
+      }
+
+      el.galleryGrid.addEventListener('click', function (e) {
+        const tile = e.target.closest('.photo-tile');
+        if (!tile) return;
+        const id = tile.getAttribute('data-id');
+        const idx = state.selectedIds.indexOf(id);
+        if (idx === -1) {
+          state.selectedIds.push(id);
+        } else {
+          state.selectedIds.splice(idx, 1);
+        }
+        renderGalleryGrid();
+      });
+
+      /* ======================================================================
+         3. STEP 2: Android 공유 시트 열기 및 SafePeek 진입
+         ====================================================================== */
+      function openShareSheet() {
+        if (state.selectedIds.length === 0) return;
+        const chosen = state.selectedIds
+          .map(function (id) { return state.photos.find(function (p) { return p.id === id; }); })
+          .filter(Boolean);
+
+        el.sheetThumbs.innerHTML = '';
+        chosen.slice(0, 4).forEach(function (item) {
+          const box = document.createElement('div');
+          box.className = 'sheet-thumb-item';
+          const img = document.createElement('img');
+          img.src = item.src;
+          img.alt = item.label;
+          box.appendChild(img);
+          el.sheetThumbs.appendChild(box);
+        });
+
+        el.sheetSummaryTitle.textContent = '사진 ' + chosen.length + '장 선택됨';
+        el.shareSheetBackdrop.classList.add('open');
+      }
+
+      function closeShareSheet() {
+        el.shareSheetBackdrop.classList.remove('open');
+      }
+
+      el.openShareSheetBtn.addEventListener('click', openShareSheet);
+      el.closeShareSheetBtn.addEventListener('click', closeShareSheet);
+      el.shareSheetBackdrop.addEventListener('click', function (e) {
+        if (e.target === el.shareSheetBackdrop) closeShareSheet();
+      });
+
+      el.launchSafePeekBtn.addEventListener('click', function () {
+        const chosen = state.selectedIds
+          .map(function (id) { return state.photos.find(function (p) { return p.id === id; }); })
+          .filter(Boolean);
+        if (chosen.length === 0) return;
+
+        state.lockedBatch = chosen;
+        state.currentIndex = 0;
+        state.isLocked = true;
+        state.isZoomed = false;
+        state.intrusionCount = 0;
+
+        closeShareSheet();
+        enterLockViewerMode();
+      });
+
+      /* ======================================================================
+         4. STEP 3: 격리 잠금 뷰어 실행 및 스와이프 / 더블탭 줌
+         ====================================================================== */
+      function enterLockViewerMode() {
+        el.galaxyScreen.classList.add('viewer-active');
+        el.lockViewer.classList.add('active');
+        el.topSwipeGuard.style.display = 'block';
+        el.galaxyNavGuard.classList.add('locked');
+        renderViewerSlide();
+      }
+
+      function renderViewerSlide() {
+        const total = state.lockedBatch.length;
+        const current = state.lockedBatch[state.currentIndex];
+        if (!current) return;
+
+        el.viewerIndexText.textContent = (state.currentIndex + 1) + ' / ' + total;
+        el.prevPhotoBtn.disabled = state.currentIndex <= 0;
+        el.nextPhotoBtn.disabled = state.currentIndex >= total - 1;
+
+        el.photoSlideWrapper.innerHTML = '';
+        const img = document.createElement('img');
+        img.src = current.src;
+        img.alt = current.label;
+        el.photoSlideWrapper.appendChild(img);
+
+        state.isZoomed = false;
+        el.photoSlideWrapper.style.transform = 'translateX(0px) scale(1)';
+
+        el.viewerDotsRow.innerHTML = '';
+        for (let i = 0; i < total; i++) {
+          const dot = document.createElement('span');
+          dot.className = 'page-dot' + (i === state.currentIndex ? ' active' : '');
+          el.viewerDotsRow.appendChild(dot);
+        }
+      }
+
+      function goSlide(delta) {
+        const nextIdx = state.currentIndex + delta;
+        if (nextIdx < 0 || nextIdx >= state.lockedBatch.length) return;
+        state.currentIndex = nextIdx;
+        renderViewerSlide();
+      }
+
+      el.prevPhotoBtn.addEventListener('click', function () { goSlide(-1); });
+      el.nextPhotoBtn.addEventListener('click', function () { goSlide(1); });
+
+      let swipeStartX = 0;
+      let isSwiping = false;
+      let lastTapTime = 0;
+
+      function onStageStart(clientX) {
+        if (!state.isLocked) return;
+        isSwiping = true;
+        swipeStartX = clientX;
+        el.photoSlideWrapper.style.transition = 'none';
+      }
+
+      function onStageMove(clientX) {
+        if (!isSwiping || state.isZoomed) return;
+        const dx = clientX - swipeStartX;
+        el.photoSlideWrapper.style.transform = 'translateX(' + (dx * 0.65) + 'px) scale(1)';
+      }
+
+      function onStageEnd(clientX) {
+        if (!isSwiping) return;
+        isSwiping = false;
+        const dx = clientX - swipeStartX;
+        el.photoSlideWrapper.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+
+        if (Math.abs(dx) < 8) {
+          const now = Date.now();
+          if (now - lastTapTime < 280) {
+            state.isZoomed = !state.isZoomed;
+          }
+          el.photoSlideWrapper.style.transform = state.isZoomed ? 'scale(1.85)' : 'scale(1)';
+          lastTapTime = now;
+          return;
+        }
+
+        if (!state.isZoomed) {
+          if (dx < -48 && state.currentIndex < state.lockedBatch.length - 1) {
+            goSlide(1);
+            return;
+          }
+          if (dx > 48 && state.currentIndex > 0) {
+            goSlide(-1);
+            return;
+          }
+        }
+        el.photoSlideWrapper.style.transform = state.isZoomed ? 'scale(1.85)' : 'scale(1)';
+      }
+
+      el.photoStage.addEventListener('mousedown', function (e) {
+        if (e.target.closest('button')) return;
+        onStageStart(e.clientX);
+      });
+      window.addEventListener('mousemove', function (e) { onStageMove(e.clientX); });
+      window.addEventListener('mouseup', function (e) { onStageEnd(e.clientX); });
+
+      el.photoStage.addEventListener('touchstart', function (e) {
+        if (e.target.closest('button')) return;
+        if (e.touches && e.touches.length === 1) onStageStart(e.touches[0].clientX);
+      }, { passive: true });
+      el.photoStage.addEventListener('touchmove', function (e) {
+        if (e.touches && e.touches.length === 1) onStageMove(e.touches[0].clientX);
+      }, { passive: true });
+      el.photoStage.addEventListener('touchend', function (e) {
+        if (e.changedTouches && e.changedTouches.length === 1) onStageEnd(e.changedTouches[0].clientX);
+      });
+
+      /* ======================================================================
+         5. 이탈 시도 차단 (상단 퀵 패널 / 하단 제스처 바)
+         ====================================================================== */
+      let toastHideTimer = null;
+
+      function triggerIntrusionWarning(customText) {
+        if (!state.isLocked) return;
+        state.intrusionCount++;
+        el.intrusionToast.textContent = customText || ('잠금됨 · 외부 이동 차단 (' + state.intrusionCount + '회)');
+        el.intrusionToast.classList.add('show');
+        clearTimeout(toastHideTimer);
+        toastHideTimer = setTimeout(function () {
+          el.intrusionToast.classList.remove('show');
+        }, 2000);
+      }
+
+      el.topSwipeGuard.addEventListener('mousedown', function () {
+        triggerIntrusionWarning('잠금됨 · 상단 퀵 패널 차단');
+      });
+      el.topSwipeGuard.addEventListener('touchstart', function () {
+        triggerIntrusionWarning('잠금됨 · 상단 퀵 패널 차단');
+      }, { passive: true });
+
+      el.galaxyNavGuard.addEventListener('mousedown', function () {
+        if (state.isLocked) triggerIntrusionWarning('잠금됨 · 하단 제스처 이동 차단');
+      });
+      el.galaxyNavGuard.addEventListener('touchstart', function () {
+        if (state.isLocked) triggerIntrusionWarning('잠금됨 · 하단 제스처 이동 차단');
+      }, { passive: true });
+
+      el.simIntrusionBtn.addEventListener('click', function () {
+        if (!state.isLocked) {
+          el.intrusionToast.textContent = '먼저 사진을 공유해 격리 뷰어를 여세요';
+          el.intrusionToast.classList.add('show');
+          clearTimeout(toastHideTimer);
+          toastHideTimer = setTimeout(function () { el.intrusionToast.classList.remove('show'); }, 2000);
+          return;
+        }
+        triggerIntrusionWarning();
+      });
+
+      /* ======================================================================
+         6. 숨김 잠금 해제 (좌측 상단 1.5초 꾹 누르기) & 지문 우선 + PIN 폴백
+         ====================================================================== */
+      const HOLD_DURATION_MS = 1500;
+      const CIRCUMFERENCE = 113.1;
+      let holdStartTime = 0;
+      let holdAnimFrame = null;
+
+      function startHoldUnlock() {
+        if (!state.isLocked) return;
+        holdStartTime = performance.now();
+        el.unlockHotspot.classList.add('pressing');
+
+        function step(now) {
+          const elapsed = now - holdStartTime;
+          const progress = Math.min(1, elapsed / HOLD_DURATION_MS);
+          el.unlockProgressCircle.style.strokeDashoffset = String(CIRCUMFERENCE * (1 - progress));
+
+          if (progress >= 1) {
+            cancelHoldUnlock();
+            openAuthModal('unlock');
+            return;
+          }
+          holdAnimFrame = requestAnimationFrame(step);
+        }
+        holdAnimFrame = requestAnimationFrame(step);
+      }
+
+      function cancelHoldUnlock() {
+        cancelAnimationFrame(holdAnimFrame);
+        el.unlockHotspot.classList.remove('pressing');
+        el.unlockProgressCircle.style.strokeDashoffset = String(CIRCUMFERENCE);
+      }
+
+      el.unlockHotspot.addEventListener('mousedown', startHoldUnlock);
+      el.unlockHotspot.addEventListener('mouseup', cancelHoldUnlock);
+      el.unlockHotspot.addEventListener('mouseleave', cancelHoldUnlock);
+      el.unlockHotspot.addEventListener('touchstart', function (e) {
+        e.preventDefault();
+        startHoldUnlock();
+      }, { passive: false });
+      el.unlockHotspot.addEventListener('touchend', cancelHoldUnlock);
+      el.unlockHotspot.addEventListener('touchcancel', cancelHoldUnlock);
+
+      el.simOpenAuthBtn.addEventListener('click', function () {
+        if (!state.isLocked) {
+          el.intrusionToast.textContent = '먼저 사진을 공유해 격리 뷰어를 여세요';
+          el.intrusionToast.classList.add('show');
+          clearTimeout(toastHideTimer);
+          toastHideTimer = setTimeout(function () { el.intrusionToast.classList.remove('show'); }, 2000);
+          return;
+        }
+        openAuthModal('unlock');
+      });
+
+      let biometricAutoTimer = null;
+
+      function runFingerprintScan() {
+        clearTimeout(biometricAutoTimer);
+        el.authModalSub.textContent = '지문 센서 인식 중 · 또는 PIN 입력';
+        el.authModalSub.style.color = 'var(--gal-blue)';
+        biometricAutoTimer = setTimeout(function () {
+          if (!el.authModal.classList.contains('open')) return;
+          handleAuthSuccess();
+        }, 650);
+      }
+
+      function openAuthModal(purpose) {
+        state.authPurpose = purpose || 'unlock';
+        state.pinBuffer = '';
+        updatePinDots();
+
+        el.authModalTitle.textContent =
+          state.authPurpose === 'settings' ? 'PIN 설정 본인 인증' : '잠금 뷰어 해제 인증';
+        el.authModal.classList.add('open');
+        runFingerprintScan();
+      }
+
+      function handleAuthSuccess() {
+        clearTimeout(biometricAutoTimer);
+        el.authModal.classList.remove('open');
+        if (state.authPurpose === 'settings') {
+          el.newPinInput.value = '';
+          el.pinSettingStatus.textContent = '현재 PIN: ' + state.savedPin;
+          el.pinSettingStatus.style.color = 'var(--gal-subtext)';
+          el.pinSettingsModal.classList.add('open');
+        } else {
+          completeUnlockAndWipe();
+        }
+      }
+
+      function updatePinDots() {
+        const dots = el.pinDots.querySelectorAll('.pin-dot');
+        dots.forEach(function (dot, idx) {
+          dot.classList.toggle('filled', idx < state.pinBuffer.length);
+        });
+      }
+
+      el.pinKeypad.addEventListener('click', function (e) {
+        const keyBtn = e.target.closest('[data-key]');
+        if (!keyBtn) return;
+        clearTimeout(biometricAutoTimer);
+        if (state.pinBuffer.length >= 4) return;
+
+        state.pinBuffer += keyBtn.getAttribute('data-key');
+        updatePinDots();
+
+        if (state.pinBuffer.length === 4) {
+          if (state.pinBuffer === state.savedPin) {
+            setTimeout(handleAuthSuccess, 140);
+          } else {
+            el.authModalSub.textContent = 'PIN이 일치하지 않습니다 · 다시 입력';
+            el.authModalSub.style.color = 'var(--gal-red)';
+            state.pinBuffer = '';
+            setTimeout(updatePinDots, 240);
+          }
+        }
+      });
+
+      el.fingerprintRetryBtn.addEventListener('click', function () {
+        runFingerprintScan();
+      });
+
+      el.cancelAuthBtn.addEventListener('click', function () {
+        clearTimeout(biometricAutoTimer);
+        el.authModal.classList.remove('open');
+      });
+
+      function completeUnlockAndWipe() {
+        el.galaxyScreen.classList.remove('viewer-active');
+        el.authModal.classList.remove('open');
+        el.lockViewer.classList.remove('active');
+        el.topSwipeGuard.style.display = 'none';
+        el.galaxyNavGuard.classList.remove('locked');
+
+        state.isLocked = false;
+        state.lockedBatch = [];
+        el.photoSlideWrapper.innerHTML = '';
+
+        el.summaryBlockedCount.textContent = state.intrusionCount + '회';
+        el.summaryModal.classList.add('open');
+      }
+
+      el.closeSummaryBtn.addEventListener('click', function () {
+        el.summaryModal.classList.remove('open');
+      });
+
+      /* 앱 고정 안내 모달 */
+      el.openPinGuideBtn.addEventListener('click', function () {
+        el.pinGuideModal.classList.add('open');
+      });
+      el.closePinGuideBtn.addEventListener('click', function () {
+        el.pinGuideModal.classList.remove('open');
+      });
+
+      /* PIN 설정/변경 모달 */
+      el.openPinSettingsBtn.addEventListener('click', function () {
+        openAuthModal('settings');
+      });
+      el.closePinSettingsBtn.addEventListener('click', function () {
+        el.pinSettingsModal.classList.remove('open');
+      });
+      el.newPinInput.addEventListener('input', function () {
+        el.newPinInput.value = el.newPinInput.value.replace(/\D/g, '').slice(0, 4);
+      });
+      el.saveNewPinBtn.addEventListener('click', function () {
+        const nextPin = (el.newPinInput.value || '').trim();
+        if (!/^\d{4}$/.test(nextPin)) {
+          el.pinSettingStatus.textContent = '숫자 4자리를 입력하세요';
+          el.pinSettingStatus.style.color = 'var(--gal-red)';
+          return;
+        }
+        state.savedPin = nextPin;
+        el.pinSettingStatus.textContent = '저장 완료 · 현재 PIN: ' + state.savedPin;
+        el.pinSettingStatus.style.color = 'var(--gal-green)';
+        setTimeout(function () {
+          el.pinSettingsModal.classList.remove('open');
+        }, 380);
+      });
+
+      /* ======================================================================
+         7. One UI 시계 및 시스템 라이트/다크 테마 동기화
+         ====================================================================== */
+      function applyThemeClass(isLight) {
+        document.body.classList.toggle('galaxy-light-mode', Boolean(isLight));
+      }
+
+      function syncGalaxySystemUi() {
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        if (el.oneUiClock) {
+          el.oneUiClock.textContent = hh + ':' + mm;
+        }
+
+        if (state.manualThemeOverride !== null) {
+          applyThemeClass(state.manualThemeOverride);
+          return;
+        }
+        const prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+        applyThemeClass(prefersLight);
+      }
+
+      el.toggleThemePreviewBtn.addEventListener('click', function () {
+        const currentlyLight = document.body.classList.contains('galaxy-light-mode');
+        state.manualThemeOverride = !currentlyLight;
+        applyThemeClass(state.manualThemeOverride);
+      });
+
+      renderGalleryGrid();
+      syncGalaxySystemUi();
+      setInterval(syncGalaxySystemUi, 15000);
+
+      if (window.matchMedia) {
+        const mq = window.matchMedia('(prefers-color-scheme: light)');
+        if (mq.addEventListener) {
+          mq.addEventListener('change', function (ev) {
+            if (state.manualThemeOverride === null) applyThemeClass(ev.matches);
+          });
+        } else if (mq.addListener) {
+          mq.addListener(function (ev) {
+            if (state.manualThemeOverride === null) applyThemeClass(ev.matches);
+          });
+        }
+      }
+
+      /* ======================================================================
+         8. Android APK(Capacitor WebView) 래핑 환경 연동 훅
+         ====================================================================== */
+      document.addEventListener('backbutton', function (e) {
+        if (state.isLocked) {
+          e.preventDefault();
+          triggerIntrusionWarning('잠금됨 · 뒤로 가기 차단');
+        }
+      }, false);
+    })();
+  </script>
+</body>
+</html>
